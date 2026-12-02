@@ -250,6 +250,11 @@ target_sources(${PROJECT_NAME} PRIVATE
 
     main.cpp
 
+    # mvm-hlae (cs2-mvm-tool) native module
+    Mvm/MvmApi.cpp
+    Mvm/MvmApi.h
+    Mvm/MvmJson.h
+
 	MirvColors.cpp
 	MirvColors.h
 

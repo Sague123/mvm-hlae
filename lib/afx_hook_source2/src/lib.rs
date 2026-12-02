@@ -179,6 +179,9 @@ unsafe extern "C" {
 
     fn afx_hook_source2_get_demo_tick(outTick: & mut i32) -> bool;
 
+    // mvm-hlae: generic native call, see AfxHookSource2/Mvm/MvmApi.h
+    fn afx_hook_source2_mvm_call(name: *const c_char, args_json: *const c_char) -> *const c_char;
+
     fn afx_hook_source2_get_demo_time(outTime: & mut f64) -> bool;
 
     fn afx_hook_source2_get_cur_time(outCurTime: & mut f64);
@@ -3162,6 +3165,39 @@ fn mirv_get_main_campath(this: &JsValue, _args: &[JsValue], context: &mut Contex
     Err(advancedfx::js::errors::error_type(context).into())
 }
 
+// mvm-hlae: mirv.mvmCall(name: string, argsJson?: string) -> string (result JSON) | undefined (unknown call)
+fn mirv_mvm_call(_this: &JsValue, args: &[JsValue], context: &mut Context) -> JsResult<JsValue> {
+    if args.len() < 1 {
+        return Err(advancedfx::js::errors::error_arguments(context).into());
+    }
+    let name = match args[0].to_string(context) {
+        Ok(s) => s.to_std_string_escaped(),
+        Err(e) => return Err(e),
+    };
+    let args_json = if args.len() < 2 || args[1].is_undefined() || args[1].is_null() {
+        String::new()
+    } else {
+        match args[1].to_string(context) {
+            Ok(s) => s.to_std_string_escaped(),
+            Err(e) => return Err(e),
+        }
+    };
+    let c_name = match std::ffi::CString::new(name) {
+        Ok(v) => v,
+        Err(_) => return Err(advancedfx::js::errors::error_type(context).into()),
+    };
+    let c_args = match std::ffi::CString::new(args_json) {
+        Ok(v) => v,
+        Err(_) => return Err(advancedfx::js::errors::error_type(context).into()),
+    };
+    let result = unsafe { afx_hook_source2_mvm_call(c_name.as_ptr(), c_args.as_ptr()) };
+    if result.is_null() {
+        return Ok(JsValue::undefined());
+    }
+    let result_str = unsafe { CStr::from_ptr(result) }.to_string_lossy().into_owned();
+    Ok(js_value!(js_string!(result_str)))
+}
+
 fn mirv_get_demo_tick(_this: &JsValue, _args: &[JsValue], _context: &mut Context) -> JsResult<JsValue> {
     let mut out_tick: i32 = 0;
 
@@ -3269,6 +3305,11 @@ impl<'a> AfxHookSource2Rs<'a> {
             js_string!("getDemoTick"),
             0,
         )           
+        .function(
+            NativeFunction::from_fn_ptr(mirv_mvm_call),
+            js_string!("mvmCall"),
+            2,
+        )
         .function(
             NativeFunction::from_fn_ptr(mirv_get_entity_ref_from_index),
             js_string!("getEntityFromIndex"),
